@@ -1,0 +1,1717 @@
+cells:
+  - kind: 1
+    value: "# Data Exploration"
+    languageId: markdown
+  - kind: 1
+    value: "## All Tables"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Listing all tables in the MONEQUIP schema
+
+      SELECT table_name 
+      FROM all_tables 
+      WHERE owner = 'MONEQUIP';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Describe each table in the MONEQUIP schema
+
+      DESC MONEQUIP.ADDRESS;
+      DESC MONEQUIP.CATEGORY;
+      DESC MONEQUIP.CUSTOMER;
+      DESC MONEQUIP.CUSTOMER_TYPE;
+      DESC MONEQUIP.EQUIPMENT;
+      DESC MONEQUIP.HIRE;
+      DESC MONEQUIP.SALES;
+      DESC MONEQUIP.STAFF;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Row counts for each table in the MONEQUIP schema as a single result set
+
+      SELECT 'ADDRESS' AS TABLE_NAME, COUNT(*) AS ROW_COUNT FROM
+      MONEQUIP.ADDRESS
+
+      UNION ALL
+
+      SELECT 'CATEGORY', COUNT(*) FROM MONEQUIP.CATEGORY
+
+      UNION ALL
+
+      SELECT 'CUSTOMER', COUNT(*) FROM MONEQUIP.CUSTOMER
+
+      UNION ALL
+
+      SELECT 'CUSTOMER_TYPE', COUNT(*) FROM MONEQUIP.CUSTOMER_TYPE
+
+      UNION ALL
+
+      SELECT 'EQUIPMENT', COUNT(*) FROM MONEQUIP.EQUIPMENT
+
+      UNION ALL
+
+      SELECT 'HIRE', COUNT(*) FROM MONEQUIP.HIRE
+
+      UNION ALL
+
+      SELECT 'SALES', COUNT(*) FROM MONEQUIP.SALES
+
+      UNION ALL
+
+      SELECT 'STAFF', COUNT(*) FROM MONEQUIP.STAFF;
+    languageId: oracle-sql
+  - kind: 1
+    value: We will copy these table into our own schema for data cleaning. We'll
+      make a raw table and cleaned table
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE ADDRESS_RAW PURGE;
+      DROP TABLE CATEGORY_RAW PURGE;
+      DROP TABLE CUSTOMER_RAW PURGE;
+      DROP TABLE CUSTOMER_TYPE_RAW PURGE;
+      DROP TABLE EQUIPMENT_RAW PURGE;
+      DROP TABLE HIRE_RAW PURGE;
+      DROP TABLE SALES_RAW PURGE;
+      DROP TABLE STAFF_RAW PURGE;
+
+      DROP TABLE ADDRESS_CLEANED PURGE;
+      DROP TABLE CATEGORY_CLEANED PURGE;
+      DROP TABLE CUSTOMER_CLEANED PURGE;
+      DROP TABLE CUSTOMER_TYPE_CLEANED PURGE;
+      DROP TABLE EQUIPMENT_CLEANED PURGE;
+      DROP TABLE HIRE_CLEANED PURGE;
+      DROP TABLE SALES_CLEANED PURGE;
+      DROP TABLE STAFF_CLEANED PURGE;
+
+      CREATE TABLE ADDRESS_RAW AS SELECT * FROM MONEQUIP.ADDRESS;
+      CREATE TABLE CATEGORY_RAW AS SELECT * FROM MONEQUIP.CATEGORY;
+      CREATE TABLE CUSTOMER_RAW AS SELECT * FROM MONEQUIP.CUSTOMER;
+      CREATE TABLE CUSTOMER_TYPE_RAW AS SELECT * FROM MONEQUIP.CUSTOMER_TYPE;
+      CREATE TABLE EQUIPMENT_RAW AS SELECT * FROM MONEQUIP.EQUIPMENT;
+      CREATE TABLE HIRE_RAW AS SELECT * FROM MONEQUIP.HIRE;
+      CREATE TABLE SALES_RAW AS SELECT * FROM MONEQUIP.SALES;
+      CREATE TABLE STAFF_RAW AS SELECT * FROM MONEQUIP.STAFF;
+
+      CREATE TABLE ADDRESS_CLEANED AS SELECT * FROM ADDRESS_RAW;
+      CREATE TABLE CATEGORY_CLEANED AS SELECT * FROM CATEGORY_RAW;
+      CREATE TABLE CUSTOMER_CLEANED AS SELECT * FROM CUSTOMER_RAW;
+      CREATE TABLE CUSTOMER_TYPE_CLEANED AS SELECT * FROM CUSTOMER_TYPE_RAW;
+      CREATE TABLE EQUIPMENT_CLEANED AS SELECT * FROM EQUIPMENT_RAW;
+      CREATE TABLE HIRE_CLEANED AS SELECT * FROM HIRE_RAW;
+      CREATE TABLE SALES_CLEANED AS SELECT * FROM SALES_RAW;
+      CREATE TABLE STAFF_CLEANED AS SELECT * FROM STAFF_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Customer Table"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Select 100 random customers from the CUSTOMER table
+      SELECT *
+      FROM CUSTOMER_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Finding duplicate CUSTOMER_IDs in the CUSTOMER table
+
+      SELECT CUSTOMER_ID, COUNT(*) AS duplicate_count
+      FROM CUSTOMER_RAW
+      GROUP BY CUSTOMER_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! We found one customer with 3 duplicates. Let's see if it's
+      really the same rows.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT * FROM CUSTOMER_CLEANED
+      WHERE CUSTOMER_ID = '52';
+    languageId: oracle-sql
+  - kind: 1
+    value: "Thankfully, the data is the same for all 4 rows. So we can just delete
+      the duplicates in. "
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Delete the duplicate rows, keeping one
+      DELETE FROM CUSTOMER_CLEANED
+      WHERE ROWID NOT IN (
+        SELECT MIN(ROWID)
+        FROM CUSTOMER_CLEANED
+        GROUP BY CUSTOMER_ID
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      SELECT * FROM CUSTOMER_CLEANED
+      WHERE CUSTOMER_ID = '52';
+    languageId: oracle-sql
+  - kind: 1
+    value: How about the other columns that are supposed to be unique? Like email
+      and phone number.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Finding duplicate EMAILs or PHONEs in the CUSTOMER table
+      SELECT EMAIL, COUNT(*) AS duplicate_count
+      FROM CUSTOMER_RAW
+      GROUP BY EMAIL
+      HAVING COUNT(*) > 1;
+
+      SELECT PHONE, COUNT(*) AS duplicate_count
+      FROM CUSTOMER_RAW
+      GROUP BY PHONE
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT 'all_customer_count' AS label, COUNT(*) AS count FROM CUSTOMER_RAW
+      UNION ALL
+      SELECT 'duplicate_customer_id_count' AS label, COUNT(*) AS count FROM (
+          SELECT CUSTOMER_ID
+          FROM CUSTOMER_RAW
+          GROUP BY CUSTOMER_ID
+          HAVING COUNT(*) > 1
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT 'all_customer_count' AS label, COUNT(*) AS count FROM
+      CUSTOMER_CLEANED
+
+      UNION ALL
+
+      SELECT 'duplicate_customer_id_count' AS label, COUNT(*) AS count FROM (
+          SELECT CUSTOMER_ID
+          FROM CUSTOMER_CLEANED
+          GROUP BY CUSTOMER_ID
+          HAVING COUNT(*) > 1
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: |-
+      ### Missing/Blank Data
+      Let's check for missing or blank data in critical columns of customer 
+    languageId: markdown
+  - kind: 2
+    value: |
+      SELECT 'CUSTOMER_TYPE_ID' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM CUSTOMER_RAW
+      WHERE CUSTOMER_TYPE_ID IS NULL OR TRIM(CUSTOMER_TYPE_ID) = ''
+      UNION ALL
+      SELECT 'CUSTOMER_ID_BLANK' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM CUSTOMER_RAW
+      WHERE CUSTOMER_ID IS NULL OR TRIM(CUSTOMER_ID) = ''
+      UNION ALL
+      SELECT 'EMAIL' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM CUSTOMER_RAW
+      WHERE EMAIL IS NULL OR TRIM(EMAIL) = ''
+      UNION ALL
+      SELECT 'ADDRESS_ID' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM CUSTOMER_RAW
+      WHERE ADDRESS_ID IS NULL OR TRIM(ADDRESS_ID) = '';
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! We can see there's a row with a blank ID
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check row with blank CUSTOMER_ID
+      SELECT *
+      FROM CUSTOMER_RAW
+      WHERE CUSTOMER_ID IS NULL OR TRIM(CUSTOMER_ID) = '';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Checking gender format consistency in the CUSTOMER table
+      SELECT DISTINCT GENDER, COUNT(*) AS count
+      FROM CUSTOMER_RAW
+      GROUP BY GENDER;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Checking email format consistency in the CUSTOMER table
+      SELECT CUSTOMER_ID, EMAIL
+      FROM CUSTOMER_RAW
+      WHERE EMAIL NOT LIKE '%@%';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if all customer have customer type id
+      SELECT * FROM CUSTOMER_RAW WHERE customer_type_id IS NULL;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Finding customer types without associated customers
+      SELECT ct.customer_type_id
+      FROM CUSTOMER_TYPE_RAW ct
+      WHERE ct.customer_type_id NOT IN (
+          SELECT DISTINCT c.customer_type_id
+          FROM CUSTOMER_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check if all customer has valid address
+
+      SELECT * FROM CUSTOMER_RAW WHERE address_id NOT IN (SELECT address_id FROM
+      ADDRESS_RAW);
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Find customers with neither hire nor sales records
+      SELECT c.*
+      FROM CUSTOMER_RAW c
+      LEFT JOIN HIRE_RAW h ON c.CUSTOMER_ID = h.CUSTOMER_ID
+      LEFT JOIN SALES_RAW s ON c.CUSTOMER_ID = s.CUSTOMER_ID
+      WHERE h.CUSTOMER_ID IS NULL AND s.CUSTOMER_ID IS NULL;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check if all customer have valid customer type
+      SELECT c.customer_id, c.name, c.customer_type_id
+      FROM CUSTOMER_RAW c
+      WHERE c.customer_type_id NOT IN (
+          SELECT ct.customer_type_id
+          FROM CUSTOMER_TYPE_RAW ct
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! Here we can see that Arthur Lyu has a blank customer_id with
+      a customer_type_id that does not exists in CUSTOMER_TYPE table
+      (customer_type_id of 3)
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Checking if the customer_type_id 3 exists in the CUSTOMER_TYPE table
+      SELECT * from CUSTOMER_TYPE_RAW where customer_type_id = 3;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Value Correctness"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Emails with no username before @
+      SELECT CUSTOMER_ID, EMAIL
+      FROM CUSTOMER_RAW
+      WHERE EMAIL LIKE '@%';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      SELECT CUSTOMER_ID, EMAIL
+      FROM CUSTOMER_RAW
+      WHERE EMAIL LIKE '%@';
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check if there's phone numbers with invalid characters (allowing for +,
+      -, spaces, and parentheses)
+
+      SELECT CUSTOMER_ID, PHONE
+
+      FROM CUSTOMER_RAW
+
+      WHERE REGEXP_LIKE(PHONE, '[A-Za-z]');
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Checking the length of phone numbers (after removing non-digit
+      characters)
+
+      SELECT LENGTH(REGEXP_REPLACE(PHONE, '[^0-9]', '')) AS digit_length,
+             COUNT(*) AS count
+      FROM CUSTOMER_RAW
+
+      WHERE PHONE IS NOT NULL AND TRIM(PHONE) IS NOT NULL
+
+      GROUP BY LENGTH(REGEXP_REPLACE(PHONE, '[^0-9]', ''))
+
+      ORDER BY digit_length;
+    languageId: oracle-sql
+  - kind: 1
+    value: We found that there's one row with 9 digit of phone number. Let's see the
+      row.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT CUSTOMER_ID, PHONE
+      FROM CUSTOMER_RAW
+      WHERE LENGTH(REGEXP_REPLACE(PHONE, '[^0-9]', '')) = 9;
+    languageId: oracle-sql
+  - kind: 1
+    value: This row is the same one with the blank customer ID and the inexistent
+      customer type. Hence, we'll delete that row
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Delete blank customer ID row with invalid customer type
+
+      DELETE FROM CUSTOMER_CLEANED
+
+      WHERE CUSTOMER_ID IS NULL OR TRIM(CUSTOMER_ID) = ''
+
+      AND CUSTOMER_TYPE_ID NOT IN (SELECT CUSTOMER_TYPE_ID FROM
+      CUSTOMER_TYPE_CLEANED);
+    languageId: oracle-sql
+  - kind: 1
+    value: Before
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT c.customer_id, c.name, c.customer_type_id
+      FROM CUSTOMER_RAW c
+      WHERE c.customer_type_id NOT IN (
+          SELECT ct.customer_type_id
+          FROM CUSTOMER_TYPE_RAW ct
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: After
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT c.customer_id, c.name, c.customer_type_id
+      FROM CUSTOMER_CLEANED c
+      WHERE c.customer_type_id NOT IN (
+          SELECT ct.customer_type_id
+          FROM CUSTOMER_TYPE_CLEANED ct
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Address Table"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Select 100 random addresses from the ADDRESS table
+      SELECT *
+      FROM ADDRESS_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Find duplicate ADDRESS_IDs in the ADDRESS table
+      SELECT ADDRESS_ID, COUNT(*) AS duplicate_count
+      FROM ADDRESS_RAW
+      GROUP BY ADDRESS_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Find duplicate Address' street number, street name, suburb, state, and
+      postcode combinations
+
+      SELECT STREET_NUMBER, STREET_NAME, SUBURB, STATE, POSTCODE, COUNT(*) AS
+      duplicate_count
+
+      FROM ADDRESS_RAW
+
+      GROUP BY STREET_NUMBER, STREET_NAME, SUBURB, STATE, POSTCODE
+
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Null Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check null or blank fields in ADDRESS table
+      SELECT 'STREET_NUMBER' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM ADDRESS_RAW
+      WHERE STREET_NUMBER IS NULL OR TRIM(STREET_NUMBER) = ''
+      UNION ALL
+      SELECT 'STREET_NAME' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM ADDRESS_RAW
+      WHERE STREET_NAME IS NULL OR TRIM(STREET_NAME) = ''
+      UNION ALL
+      SELECT 'SUBURB' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM ADDRESS_RAW
+      WHERE SUBURB IS NULL OR TRIM(SUBURB) = ''
+      UNION ALL
+      SELECT 'STATE' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM ADDRESS_RAW
+      WHERE STATE IS NULL OR TRIM(STATE) = ''
+      UNION ALL
+      SELECT 'POSTCODE' AS COLUMN_NAME, COUNT(*) AS MISSING_COUNT
+      FROM ADDRESS_RAW
+      WHERE POSTCODE IS NULL OR TRIM(POSTCODE) = '';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check consistency of STATE values in ADDRESS table
+      SELECT DISTINCT STATE, COUNT(*) AS count
+      FROM ADDRESS_RAW
+      GROUP BY STATE;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check leading or trailing spaces in ADDRESS table
+      SELECT ADDRESS_ID, STREET_NAME, SUBURB, STATE, POSTCODE
+      FROM ADDRESS_RAW
+      WHERE STREET_NAME <> TRIM(STREET_NAME)
+         OR SUBURB <> TRIM(SUBURB)
+         OR STATE <> TRIM(STATE)
+         OR POSTCODE <> TRIM(POSTCODE);
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Value Correctness"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check digit count of POSTCODE in ADDRESS table
+      SELECT LENGTH(POSTCODE) AS postcode_length, COUNT(*) AS count
+      FROM ADDRESS_RAW
+      GROUP BY LENGTH(POSTCODE)
+      ORDER BY postcode_length;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check abnormal street numbers (non-numeric or excessively long)
+      SELECT STREET_NUMBER, COUNT(*) AS count
+      FROM ADDRESS_RAW
+      WHERE REGEXP_LIKE(STREET_NUMBER, '[^0-9]') OR LENGTH(STREET_NUMBER) > 3
+      GROUP BY STREET_NUMBER
+      ORDER BY count DESC;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check the min and max values of POSTCODE
+      SELECT MIN(POSTCODE) AS min_postcode, MAX(POSTCODE) AS max_postcode
+      FROM ADDRESS_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: This is correct because every postcode in Victoria starts with 3.
+    languageId: markdown
+  - kind: 1
+    value: "### Relationship"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Finding addresses not referenced by any customer
+      SELECT a.ADDRESS_ID
+      FROM ADDRESS_RAW a
+      LEFT JOIN CUSTOMER_RAW c
+        ON a.ADDRESS_ID = c.ADDRESS_ID
+      WHERE c.ADDRESS_ID IS NULL;
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Category Table"
+    languageId: markdown
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT CATEGORY_ID, COUNT(*) AS dup_count
+      FROM CATEGORY_RAW
+      GROUP BY CATEGORY_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Blank Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT CATEGORY_ID, CATEGORY_DESCRIPTION
+      FROM CATEGORY_RAW
+      WHERE CATEGORY_ID IS NULL
+         OR CATEGORY_DESCRIPTION IS NULL
+         OR TRIM(CATEGORY_DESCRIPTION) = '';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Leading or trailing spaces in CATEGORY_DESCRIPTION
+      SELECT CATEGORY_ID, CATEGORY_DESCRIPTION
+      FROM CATEGORY_RAW
+      WHERE CATEGORY_DESCRIPTION <> TRIM(CATEGORY_DESCRIPTION);
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Correctness"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check min chars and max chars in CATEGORY_DESCRIPTION
+      SELECT MIN(LENGTH(CATEGORY_DESCRIPTION)) AS min_length,
+             MAX(LENGTH(CATEGORY_DESCRIPTION)) AS max_length
+      FROM CATEGORY_RAW;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Find the category with the shortest and longest descriptions
+
+      SELECT CATEGORY_ID, CATEGORY_DESCRIPTION, LENGTH(CATEGORY_DESCRIPTION) AS
+      description_length
+
+      FROM CATEGORY_RAW
+
+      WHERE LENGTH(CATEGORY_DESCRIPTION) = (SELECT
+      MIN(LENGTH(CATEGORY_DESCRIPTION)) FROM CATEGORY_RAW)
+         OR LENGTH(CATEGORY_DESCRIPTION) = (SELECT MAX(LENGTH(CATEGORY_DESCRIPTION)) FROM CATEGORY_RAW); 
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! There's a category description of "null," which I'm sure
+      it's not intentional. Let's see the relationship data for it and see if we
+      can name it better or to delete it.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Find equipment with CATEGORY "null"
+      SELECT *
+      FROM EQUIPMENT_RAW
+      WHERE CATEGORY_ID = 15;
+    languageId: oracle-sql
+  - kind: 1
+    value: There's only one equipment for the "null" category. We will need to check
+      this later in the Equipment table exploration.
+    languageId: markdown
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if all CATEGORY is used by at least one EQUIPMENT
+      SELECT c.CATEGORY_ID, c.CATEGORY_DESCRIPTION
+      FROM CATEGORY_RAW c
+      WHERE c.CATEGORY_ID NOT IN (
+          SELECT DISTINCT e.CATEGORY_ID
+          FROM EQUIPMENT_RAW e
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Customer Category"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Random 100 rows from CUSTOMER_TYPE table
+      SELECT *
+      FROM CUSTOMER_TYPE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: Even from here we can see that the data is all duplicated.
+    languageId: markdown
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT CUSTOMER_TYPE_ID, COUNT(*) dup_count
+      FROM CUSTOMER_TYPE_RAW
+      GROUP BY CUSTOMER_TYPE_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! All of customer type is duplicated. To fix, let's delete the
+      duplicates and uniform the category description
+    languageId: markdown
+  - kind: 2
+    value: |
+      -- Delete the duplicate rows
+      DELETE FROM CUSTOMER_TYPE_CLEANED
+      WHERE ROWID NOT IN (
+        SELECT MIN(ROWID)
+        FROM CUSTOMER_TYPE_CLEANED
+        GROUP BY customer_type_id
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Make category's DESCRIPTION uniform by trimming spaces and capitalizing
+      first letter
+
+      UPDATE CUSTOMER_TYPE_CLEANED
+
+      SET DESCRIPTION = INITCAP(TRIM(DESCRIPTION));
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: SELECT * FROM CUSTOMER_TYPE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: SELECT * FROM CUSTOMER_TYPE_CLEANED;
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Equipment Table"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Random 100 rows from EQUIPMENT table
+      SELECT *
+      FROM EQUIPMENT_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check for duplicate EQUIPMENT_IDs in the EQUIPMENT table
+      SELECT EQUIPMENT_ID, COUNT(*) AS duplicate_count
+      FROM EQUIPMENT_RAW
+      GROUP BY EQUIPMENT_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check for duplicate EQUIPMENT_NAMEs and MANUFACTURER in the EQUIPMENT
+      table (case insensitive)
+
+      SELECT 
+          UPPER(EQUIPMENT_NAME) AS EQUIPMENT_NAME_UPPER, 
+          UPPER(MANUFACTURER) AS MANUFACTURER_UPPER, 
+          MANUFACTURE_YEAR,
+          COUNT(*) AS duplicate_count
+      FROM EQUIPMENT_RAW
+
+      GROUP BY UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER), MANUFACTURE_YEAR
+
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- See the rows with duplicate EQUIPMENT_NAME and MANUFACTURER
+      SELECT * FROM EQUIPMENT_RAW
+      WHERE (UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER), MANUFACTURE_YEAR) IN (
+          SELECT 
+              UPPER(EQUIPMENT_NAME) AS EQUIPMENT_NAME_UPPER, 
+              UPPER(MANUFACTURER) AS MANUFACTURER_UPPER, 
+              MANUFACTURE_YEAR
+          FROM EQUIPMENT_RAW
+          GROUP BY UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER), MANUFACTURE_YEAR
+          HAVING COUNT(*) > 1
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: There's 1 equipment with the same name from the same manufacturer. Let's
+      check them out.
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Check equipment with name 'EXCAVATOR - POST HOLE ATTACHMENT SUIT 3.5T'
+      that appear to be duplicated
+
+      SELECT *
+
+      FROM EQUIPMENT_RAW
+
+      WHERE UPPER(EQUIPMENT_NAME) IN (
+          'EXCAVATOR - POST HOLE ATTACHMENT SUIT 3.5T'
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! We can see that the 2 EXCAVATOR - POST HOLE ATTACHMENT SUIT
+      3.5T is manufactured by the same company in the same year, which indicates
+      that one of these must be a duplicate/error. Let's figure our which one is
+      right.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Get the category of the duplicated equipment (EQUIPMENT_ID 158 and 52)
+      SELECT *
+      FROM EQUIPMENT_RAW e
+      JOIN CATEGORY_RAW c ON e.CATEGORY_ID = c.CATEGORY_ID
+      WHERE e.EQUIPMENT_ID IN (158, 52);
+    languageId: oracle-sql
+  - kind: 1
+    value: "The name of the category of EQUIPMENT_ID 158 is \"null,\" which
+      indicates that this must be an error. As we've seen earlier, CATEGORY_ID
+      15 only has one equipment. So to clean it, let's remove EQUIPMENT_ID 158
+      and CATEGORY_ID 15. "
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Delete EQUIPMENT_ID 158 and CATEGORY_ID 15
+      DELETE FROM EQUIPMENT_CLEANED
+      WHERE EQUIPMENT_ID = 158;
+
+      DELETE FROM CATEGORY_CLEANED
+      WHERE CATEGORY_ID = 15;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT 
+          UPPER(EQUIPMENT_NAME) AS EQUIPMENT_NAME_UPPER, 
+          UPPER(MANUFACTURER) AS MANUFACTURER_UPPER,
+          MANUFACTURE_YEAR,
+          COUNT(*) AS duplicate_count
+      FROM EQUIPMENT_RAW
+      GROUP BY UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER), MANUFACTURE_YEAR
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT 
+          UPPER(EQUIPMENT_NAME) AS EQUIPMENT_NAME_UPPER, 
+          UPPER(MANUFACTURER) AS MANUFACTURER_UPPER,
+          MANUFACTURE_YEAR,
+          COUNT(*) AS duplicate_count
+      FROM EQUIPMENT_CLEANED
+      GROUP BY UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER), MANUFACTURE_YEAR
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      SELECT DISTINCT CATEGORY_DESCRIPTION, COUNT(*) AS count
+      FROM CATEGORY_RAW
+      GROUP BY CATEGORY_DESCRIPTION;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT UPPER(EQUIPMENT_NAME) AS EQUIPMENT_NAME_UPPER, UPPER(MANUFACTURER)
+      AS MANUFACTURER_UPPER, COUNT(*) AS duplicate_count
+
+      FROM EQUIPMENT_CLEANED
+
+      GROUP BY UPPER(EQUIPMENT_NAME), UPPER(MANUFACTURER)
+
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      SELECT DISTINCT CATEGORY_DESCRIPTION, COUNT(*) AS count
+      FROM CATEGORY_CLEANED
+      GROUP BY CATEGORY_DESCRIPTION;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Blank Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check null or blank fields in EQUIPMENT table
+      SELECT *
+      FROM EQUIPMENT_RAW
+      WHERE EQUIPMENT_ID IS NULL
+         OR EQUIPMENT_NAME IS NULL OR TRIM(EQUIPMENT_NAME) = ''
+         OR EQUIPMENT_PRICE IS NULL
+         OR MANUFACTURE_YEAR IS NULL
+         OR MANUFACTURER IS NULL OR TRIM(MANUFACTURER) = ''
+         OR CATEGORY_ID IS NULL;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check for leading or trailing spaces in EQUIPMENT_NAME and MANUFACTURER
+      SELECT EQUIPMENT_ID, EQUIPMENT_NAME, MANUFACTURER
+      FROM EQUIPMENT_RAW
+      WHERE EQUIPMENT_NAME <> TRIM(EQUIPMENT_NAME)
+         OR MANUFACTURER  <> TRIM(MANUFACTURER);
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Correctness"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Check the min and max values of MANUFACTURE_YEAR
+
+      SELECT MIN(MANUFACTURE_YEAR) AS min_year, MAX(MANUFACTURE_YEAR) AS
+      max_year
+
+      FROM EQUIPMENT_RAW;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the min, average, max values of EQUIPMENT_PRICE
+
+      SELECT MIN(EQUIPMENT_PRICE) AS min_price, AVG(EQUIPMENT_PRICE) AS
+      avg_price, MAX(EQUIPMENT_PRICE) AS max_price
+
+      FROM EQUIPMENT_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: |-
+      We can see that it is highly right skewed.
+      Let's check the 2 extreme.
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Checking the equipment with the 2 extreme prices
+
+      SELECT *
+
+      FROM EQUIPMENT_RAW
+
+      WHERE EQUIPMENT_PRICE = (SELECT MIN(EQUIPMENT_PRICE) FROM EQUIPMENT_RAW)
+         OR EQUIPMENT_PRICE = (SELECT MAX(EQUIPMENT_PRICE) FROM EQUIPMENT_RAW);  
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check top 10 most and least expensive equipment
+      SELECT *
+      FROM EQUIPMENT_RAW
+      ORDER BY EQUIPMENT_PRICE DESC
+      FETCH FIRST 10 ROWS ONLY;
+      SELECT *
+      FROM EQUIPMENT_RAW
+      ORDER BY EQUIPMENT_PRICE ASC
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: Unfortunately, there's no information of what currency is used in this
+      table. So with the information we have, it is unknowable if these prices
+      are valid or not.
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Check the min length and max length of EQUIPMENT_NAME and MANUFACTURER
+
+      SELECT MIN(LENGTH(EQUIPMENT_NAME)) AS min_name_length,
+      MAX(LENGTH(EQUIPMENT_NAME)) AS max_name_length,
+             MIN(LENGTH(MANUFACTURER)) AS min_manufacturer_length, MAX(LENGTH(MANUFACTURER)) AS max_manufacturer_length
+      FROM EQUIPMENT_RAW;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the EQUIPMENT with the shortest and longest names
+
+      SELECT *
+
+      FROM EQUIPMENT_RAW
+
+      WHERE LENGTH(EQUIPMENT_NAME) = (SELECT MIN(LENGTH(EQUIPMENT_NAME)) FROM
+      EQUIPMENT_RAW)
+         OR LENGTH(EQUIPMENT_NAME) = (SELECT MAX(LENGTH(EQUIPMENT_NAME)) FROM EQUIPMENT_RAW);
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the EQUIPMENT with the shortest and longest manufacturer names
+
+      SELECT *
+
+      FROM EQUIPMENT_RAW
+
+      WHERE LENGTH(MANUFACTURER) = (SELECT MIN(LENGTH(MANUFACTURER)) FROM
+      EQUIPMENT_RAW)
+         OR LENGTH(MANUFACTURER) = (SELECT MAX(LENGTH(MANUFACTURER)) FROM EQUIPMENT_RAW);
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if all EQUIPMENT have valid CATEGORY_ID
+      SELECT e.EQUIPMENT_ID, e.EQUIPMENT_NAME, e.CATEGORY_ID
+      FROM EQUIPMENT_RAW e
+      WHERE e.CATEGORY_ID NOT IN (
+          SELECT c.CATEGORY_ID
+          FROM CATEGORY_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Hire Table"
+    languageId: markdown
+  - kind: 2
+    value: |
+      -- Random 100 rows from HIRE table
+      SELECT *
+      FROM HIRE_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check for duplicate HIRE_IDs in the HIRE table
+      SELECT HIRE_ID, COUNT(*) AS duplicate_count
+      FROM HIRE_RAW
+      GROUP BY HIRE_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check for duplicate hire records (same CUSTOMER_ID, EQUIPMENT_ID,
+      HIRE_DATE, RETURN_DATE)
+
+      SELECT CUSTOMER_ID, EQUIPMENT_ID, START_DATE, END_DATE, COUNT(*) dup_cnt
+
+      FROM HIRE_RAW
+
+      GROUP BY CUSTOMER_ID, EQUIPMENT_ID, START_DATE, END_DATE
+
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Blank Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check for missing or blank fields in HIRE table
+      SELECT *
+      FROM HIRE_RAW
+      WHERE START_DATE IS NULL OR TRIM(START_DATE) = ''
+          OR END_DATE IS NULL OR TRIM(END_DATE) = ''
+          OR EQUIPMENT_ID IS NULL
+          OR QUANTITY IS NULL
+          OR UNIT_HIRE_PRICE IS NULL
+          OR TOTAL_HIRE_PRICE IS NULL
+          OR CUSTOMER_ID IS NULL
+          OR STAFF_ID IS NULL;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Make sure all the dates starts at 00:00:00
+      SELECT *
+      FROM HIRE_RAW
+      WHERE TO_CHAR(START_DATE, 'HH24:MI:SS') <> '00:00:00'
+         OR TO_CHAR(END_DATE, 'HH24:MI:SS') <> '00:00:00';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Correctness"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Check the min and max of START_DATE and END_DATE
+
+      SELECT MIN(START_DATE) AS min_start_date, MAX(START_DATE) AS
+      max_start_date,
+             MIN(END_DATE) AS min_end_date, MAX(END_DATE) AS max_end_date
+      FROM HIRE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: The unusual thing here is that the difference between MIN_START_DATE and
+      MAX_START_DATE is almost 10 years. Let's check the rows.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Select the hire with the earliest START_DATE and earliest END_DATE
+      SELECT *
+      FROM HIRE_RAW
+      WHERE START_DATE = (SELECT MIN(START_DATE) FROM HIRE_RAW)
+      union ALL
+      SELECT *
+      FROM HIRE_RAW
+      WHERE END_DATE = (SELECT MIN(END_DATE) FROM HIRE_RAW);
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check the max and min values of QUANTITY
+      SELECT MIN(QUANTITY) AS min_quantity, MAX(QUANTITY) AS max_quantity
+      FROM HIRE_RAW;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the min and max values of UNIT_HIRE_PRICE and TOTAL_HIRE_PRICE
+
+      SELECT MIN(UNIT_HIRE_PRICE) AS min_unit_hire_price, MAX(UNIT_HIRE_PRICE)
+      AS max_unit_hire_price,
+             MIN(TOTAL_HIRE_PRICE) AS min_total_hire_price, MAX(TOTAL_HIRE_PRICE) AS max_total_hire_price
+      FROM HIRE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! TOTAL_HIRE_PRICE cannot be in the negatives. Let's check the
+      other that might have the same issue.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check hires that has negative TOTAL_HIRE_PRICE
+      SELECT *
+      FROM HIRE_RAW
+      WHERE TOTAL_HIRE_PRICE < 0;
+    languageId: oracle-sql
+  - kind: 1
+    value: >-
+      There's two rows with negative TOTAL_HIRE_PRICE. Let's check the
+      correctness of all of TOTAL_HIRE_PRICE to figure out the correct values.
+      The TOTAL_HIRE_PRICE rules are:
+
+      - If returned same day: pay 50% of UNIT_HIRE_PRICE * QUANTITY
+
+      - Otherwise: (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- If returned same day: pay 50% of UNIT_HIRE_PRICE * QUANTITY
+      SELECT *
+      FROM HIRE_RAW
+      WHERE START_DATE = END_DATE
+        AND TOTAL_HIRE_PRICE <> 0.5 * UNIT_HIRE_PRICE * QUANTITY
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Pay UNIT_HIRE_PRICE * QUANTITY * number of days hired
+
+      SELECT *
+
+      FROM HIRE_RAW
+
+      WHERE START_DATE <> END_DATE
+        AND TOTAL_HIRE_PRICE = UNIT_HIRE_PRICE * QUANTITY * (END_DATE - START_DATE);
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      WITH calc AS (
+        SELECT
+          HIRE_ID,
+          START_DATE,
+          END_DATE,
+          QUANTITY,
+          UNIT_HIRE_PRICE,
+          TOTAL_HIRE_PRICE,
+          CASE
+            WHEN START_DATE = END_DATE
+              THEN 0.5 * UNIT_HIRE_PRICE * QUANTITY
+            ELSE (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+          END AS expected_total
+        FROM HIRE_RAW
+      )
+
+      SELECT
+        SUM(CASE WHEN TOTAL_HIRE_PRICE = expected_total THEN 1 ELSE 0 END) AS correct_count,
+        SUM(CASE WHEN TOTAL_HIRE_PRICE <> expected_total THEN 1 ELSE 0 END) AS incorrect_count
+      FROM calc;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! We can see that according to the specified calculation,
+      majority of TOTAL_HIRE_PRICE is calculated incorrectly. To fix this, we
+      can simply recalculate the TOTAL_HIRE_PRICE.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Recalculate TOTAL_HIRE_PRICE based on specified rules
+      UPDATE HIRE_CLEANED
+      SET TOTAL_HIRE_PRICE = CASE
+          WHEN START_DATE = END_DATE
+            THEN 0.5 * UNIT_HIRE_PRICE * QUANTITY
+          ELSE (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+        END
+      WHERE TOTAL_HIRE_PRICE <> CASE
+          WHEN START_DATE = END_DATE
+            THEN 0.5 * UNIT_HIRE_PRICE * QUANTITY
+          ELSE (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+        END;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      WITH calc AS (
+        SELECT
+          HIRE_ID,
+          START_DATE,
+          END_DATE,
+          QUANTITY,
+          UNIT_HIRE_PRICE,
+          TOTAL_HIRE_PRICE,
+          CASE
+            WHEN START_DATE = END_DATE
+              THEN 0.5 * UNIT_HIRE_PRICE * QUANTITY
+            ELSE (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+          END AS expected_total
+        FROM HIRE_RAW
+      )
+
+      SELECT
+        SUM(CASE WHEN TOTAL_HIRE_PRICE = expected_total THEN 1 ELSE 0 END) AS correct_count,
+        SUM(CASE WHEN TOTAL_HIRE_PRICE <> expected_total THEN 1 ELSE 0 END) AS incorrect_count
+      FROM calc;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      WITH calc AS (
+        SELECT
+          HIRE_ID,
+          START_DATE,
+          END_DATE,
+          QUANTITY,
+          UNIT_HIRE_PRICE,
+          TOTAL_HIRE_PRICE,
+          CASE
+            WHEN START_DATE = END_DATE
+              THEN 0.5 * UNIT_HIRE_PRICE * QUANTITY
+            ELSE (END_DATE - START_DATE) * UNIT_HIRE_PRICE * QUANTITY
+          END AS expected_total
+        FROM HIRE_CLEANED
+      )
+
+      SELECT
+        SUM(CASE WHEN TOTAL_HIRE_PRICE = expected_total THEN 1 ELSE 0 END) AS correct_count,
+        SUM(CASE WHEN TOTAL_HIRE_PRICE <> expected_total THEN 1 ELSE 0 END) AS incorrect_count
+      FROM calc;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check hires that have negative TOTAL_HIRE_PRICE in HIRE_CLEANED
+      SELECT *
+      FROM HIRE_CLEANED
+      WHERE TOTAL_HIRE_PRICE < 0;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the duration of hires (END_DATE - START_DATE)
+
+      SELECT MIN(END_DATE - START_DATE) AS min_duration, MAX(END_DATE -
+      START_DATE) AS max_duration, AVG(END_DATE - START_DATE) AS avg_duration
+
+      FROM HIRE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! We can see that there's a hire where the END_DATE is before
+      START_DATE, which caused the duration to be negative. And the max duration
+      that is unusually long (almost 10 years!)
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check the hire with negative duration
+      SELECT *
+      FROM HIRE_RAW
+      WHERE END_DATE < START_DATE;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      SELECT *
+
+      FROM (
+          SELECT HIRE_ID, START_DATE, END_DATE, QUANTITY, UNIT_HIRE_PRICE, TOTAL_HIRE_PRICE, (END_DATE - START_DATE) AS duration
+          FROM HIRE_RAW
+      )
+
+      ORDER BY duration DESC
+
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: Since it's unknown the true START_DATE or END_DATE of these rows, we can
+      just delete the negative duration and the 10 year hire, since it heavily
+      skew the average.
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Delete hires with negative duration and the longest hire (over 9 years)
+
+      DELETE FROM HIRE_CLEANED
+          WHERE END_DATE < START_DATE
+           OR
+       END_DATE - START_DATE = (SELECT MAX(END_DATE - START_DATE) FROM HIRE_CLEANED)
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT
+          MIN(END_DATE - START_DATE) AS min_duration,
+          MAX(END_DATE - START_DATE) AS max_duration,
+          AVG(END_DATE - START_DATE) AS avg_duration
+      FROM HIRE_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT
+          MIN(END_DATE - START_DATE) AS min_duration,
+          MAX(END_DATE - START_DATE) AS max_duration,
+          AVG(END_DATE - START_DATE) AS avg_duration
+      FROM HIRE_CLEANED;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT h.HIRE_ID, h.EQUIPMENT_ID
+      FROM HIRE_RAW h
+      WHERE h.EQUIPMENT_ID NOT IN (
+          SELECT e.EQUIPMENT_ID
+          FROM EQUIPMENT_RAW e
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! There's a hire where the equipment is no longer in the
+      database, so we can delete this.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Delete hire with invalid EQUIPMENT_ID
+      DELETE FROM HIRE_CLEANED
+      WHERE EQUIPMENT_ID NOT IN (SELECT EQUIPMENT_ID FROM EQUIPMENT_CLEANED);
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT h.HIRE_ID, h.EQUIPMENT_ID
+      FROM HIRE_RAW h
+      WHERE h.EQUIPMENT_ID NOT IN (
+          SELECT e.EQUIPMENT_ID
+          FROM EQUIPMENT_RAW e
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT h.HIRE_ID, h.EQUIPMENT_ID
+      FROM HIRE_CLEANED h
+      WHERE h.EQUIPMENT_ID NOT IN (
+          SELECT e.EQUIPMENT_ID
+          FROM EQUIPMENT_CLEANED e
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check if CUSTOMER_ID in HIRE table are valid
+      SELECT h.HIRE_ID, h.CUSTOMER_ID
+      FROM HIRE_RAW h
+      WHERE h.CUSTOMER_ID NOT IN (
+          SELECT c.CUSTOMER_ID
+          FROM CUSTOMER_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check if STAFF_ID in HIRE table are valid
+      SELECT h.HIRE_ID, h.STAFF_ID
+      FROM HIRE_RAW h
+      WHERE h.STAFF_ID NOT IN (
+          SELECT c.STAFF_ID
+          FROM STAFF_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! There's 4 HIREs with invalid STAFF_ID. We can remove these
+      as well. By removing these, we'll also solve the non-sensical hire
+      duration of HIRE_ID 303, too.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Delete HIRE with invalid STAFF_ID
+      DELETE FROM HIRE_CLEANED
+      WHERE STAFF_ID NOT IN (SELECT STAFF_ID FROM STAFF_CLEANED)
+         OR CUSTOMER_ID NOT IN (SELECT CUSTOMER_ID FROM CUSTOMER_CLEANED);
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT h.HIRE_ID, h.STAFF_ID
+      FROM HIRE_RAW h
+      WHERE h.STAFF_ID NOT IN (
+          SELECT c.STAFF_ID
+          FROM STAFF_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT h.HIRE_ID, h.STAFF_ID
+      FROM HIRE_CLEANED h
+      WHERE h.STAFF_ID NOT IN (
+          SELECT c.STAFF_ID
+          FROM STAFF_CLEANED c
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Sales Table"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- 100 random rows from SALES table
+      SELECT *
+      FROM SALES_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if all SALES_ID are unique
+      SELECT SALES_ID, COUNT(*) AS duplicate_count
+      FROM SALES_RAW
+      GROUP BY SALES_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Blank Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if there's any missing or blank fields in SALES table
+      SELECT *
+      FROM SALES_RAW
+      WHERE SALES_ID IS NULL OR TRIM(SALES_ID) = ''
+          OR SALES_DATE IS NULL OR TRIM(SALES_DATE) = ''
+          OR EQUIPMENT_ID IS NULL
+          OR QUANTITY IS NULL
+          OR UNIT_SALES_PRICE IS NULL
+          OR TOTAL_SALES_PRICE IS NULL
+          OR CUSTOMER_ID IS NULL
+          OR STAFF_ID IS NULL;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 1
+    value: There's no data consistency to check as this is mostly a bridge table.
+    languageId: markdown
+  - kind: 1
+    value: "### Data Correctness"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT MIN(QUANTITY) AS min_quantity, AVG(QUANTITY) AS avg_quantity,
+      MAX(QUANTITY) AS max_quantity
+
+      FROM SALES_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: ERROR FOUND! Both extreme of SALE's QUANTITY does not make sense
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Get top 10 sales with highest and lowest QUANTITY
+      SELECT *
+      FROM SALES_RAW
+      ORDER BY QUANTITY DESC
+      FETCH FIRST 10 ROWS ONLY;
+      SELECT *
+      FROM SALES_RAW
+      ORDER BY QUANTITY ASC
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: For the sales with 1000000000000 quantity, there's no reference of what
+      the correct value is, so we'll remove it.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- REMOVING THE ROW WITH 1000000000000 QUANTITY
+      DELETE FROM SALES_CLEANED
+      WHERE QUANTITY = (SELECT MAX(QUANTITY) FROM SALES_CLEANED);
+    languageId: oracle-sql
+  - kind: 1
+    value: Let's also check if TOTAL_SALES_PRICE is calculated by UNIT_SALES_PRICE
+      and QUANTITY
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Check if all TOTAL_SALES_PRICE are calculated by UNIT_SALES_PRICE and
+      QUANTITY
+
+      SELECT *
+
+      FROM SALES_RAW
+
+      WHERE TOTAL_SALES_PRICE <> UNIT_SALES_PRICE * QUANTITY;
+    languageId: oracle-sql
+  - kind: 1
+    value: Thankfully, the SALE with -3 quantity can be corrected by calculating
+      quantity from the total and unit sale price.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      UPDATE SALES_CLEANED
+      SET QUANTITY = ROUND(TOTAL_SALES_PRICE / UNIT_SALES_PRICE)
+      WHERE QUANTITY <> ROUND(TOTAL_SALES_PRICE / UNIT_SALES_PRICE);
+    languageId: oracle-sql
+  - kind: 1
+    value: "**Before**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT MIN(QUANTITY) AS min_quantity, AVG(QUANTITY) AS avg_quantity,
+      MAX(QUANTITY) AS max_quantity
+
+      FROM SALES_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: "**After**"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT MIN(QUANTITY) AS min_quantity, AVG(QUANTITY) AS avg_quantity,
+      MAX(QUANTITY) AS max_quantity
+
+      FROM SALES_CLEANED;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the min and max of UNIT_SALES_PRICE and TOTAL_SALES_PRICE
+
+      SELECT MIN(UNIT_SALES_PRICE) AS min_unit_sales_price,
+      MAX(UNIT_SALES_PRICE) AS max_unit_sales_price,
+             MIN(TOTAL_SALES_PRICE) AS min_total_sales_price, MAX(TOTAL_SALES_PRICE) AS max_total_sales_price
+      FROM SALES_RAW;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check row with min TOTAL_SALES_PRICE
+      SELECT *
+      FROM SALES_RAW
+      WHERE TOTAL_SALES_PRICE = (SELECT MIN(TOTAL_SALES_PRICE) FROM SALES_RAW);
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check the min and max of SALES_DATE
+
+      SELECT MIN(SALES_DATE) AS min_sales_date, MAX(SALES_DATE) AS
+      max_sales_date
+
+      FROM SALES_RAW;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check all EQUIPMENT_ID in SALES table are valid
+      SELECT s.SALES_ID, s.EQUIPMENT_ID
+      FROM SALES_RAW s
+      WHERE s.EQUIPMENT_ID NOT IN (
+          SELECT e.EQUIPMENT_ID
+          FROM EQUIPMENT_RAW e
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check all CUSTOMER_ID in SALES table are valid
+      SELECT s.SALES_ID, s.CUSTOMER_ID
+      FROM SALES_RAW s
+      WHERE s.CUSTOMER_ID NOT IN (
+          SELECT c.CUSTOMER_ID
+          FROM CUSTOMER_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check all STAFF_ID in SALES table are valid
+      SELECT s.SALES_ID, s.STAFF_ID
+      FROM SALES_RAW s
+      WHERE s.STAFF_ID NOT IN (
+          SELECT c.STAFF_ID
+          FROM STAFF_RAW c
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Staff Table"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- 100 random rows from STAFF table
+      SELECT *
+      FROM STAFF_RAW
+      ORDER BY DBMS_RANDOM.VALUE
+      FETCH FIRST 100 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Duplicate Data"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if all STAFF_ID are unique
+      SELECT STAFF_ID, COUNT(*) AS duplicate_count
+      FROM STAFF_RAW
+      GROUP BY STAFF_ID
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check if all STAFF are unique by FIRST_NAME, LAST_NAME, GENDER, EMAIL,
+      PHONE, and COMPANY_BRANCH (all case-insensitive)
+
+      SELECT UPPER(FIRST_NAME) AS FIRST_NAME_UPPER, UPPER(LAST_NAME) AS
+      LAST_NAME_UPPER, UPPER(GENDER) AS GENDER_UPPER, UPPER(EMAIL) AS
+      EMAIL_UPPER, UPPER(PHONE) AS PHONE_UPPER, UPPER(COMPANY_BRANCH) AS
+      COMPANY_BRANCH_UPPER, COUNT(*) AS duplicate_count
+
+      FROM STAFF_RAW
+
+      GROUP BY UPPER(FIRST_NAME), UPPER(LAST_NAME), UPPER(GENDER), UPPER(EMAIL),
+      UPPER(PHONE), UPPER(COMPANY_BRANCH)
+
+      HAVING COUNT(*) > 1;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Missing/Blank Data"
+    languageId: markdown
+  - kind: 1
+    value: "### Data Consistency"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check if the gender is consistent
+      SELECT DISTINCT GENDER, COUNT(*) AS count
+      FROM STAFF_RAW
+      GROUP BY GENDER;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check phone format consistency in STAFF table (allowing for +, -,
+      spaces, and parentheses)
+
+      SELECT STAFF_ID, PHONE
+
+      FROM STAFF_RAW
+
+      WHERE REGEXP_LIKE(PHONE, '^[+()-0-9 ]+$');
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check phone number digits count in STAFF table (after removing
+      non-digit characters)
+
+      SELECT LENGTH(REGEXP_REPLACE(PHONE, '[^0-9]', '')) AS digit_length,
+             COUNT(*) AS count
+      FROM STAFF_RAW
+
+      WHERE PHONE IS NOT NULL AND TRIM(PHONE) IS NOT NULL
+
+      GROUP BY LENGTH(REGEXP_REPLACE(PHONE, '[^0-9]', ''))
+
+      ORDER BY digit_length;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Check email format consistency in STAFF table
+      SELECT STAFF_ID, EMAIL
+      FROM STAFF_RAW
+      WHERE EMAIL NOT LIKE '%@%';
+
+      -- Check if all email has username before @ and domain after @
+      SELECT STAFF_ID, EMAIL
+      FROM STAFF_RAW
+      WHERE EMAIL LIKE '@%' OR EMAIL LIKE '%@';
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Data Correctness"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Check all COMPANY_BRANCH values in STAFF table
+      SELECT DISTINCT COMPANY_BRANCH, COUNT(*) AS count
+      FROM STAFF_RAW
+      GROUP BY COMPANY_BRANCH;
+    languageId: oracle-sql
+  - kind: 1
+    value: "### Relationships"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Make sure all staff has at least one hire or one sales record
+      SELECT s.STAFF_ID, s.FIRST_NAME, s.LAST_NAME
+      FROM STAFF_RAW s
+      WHERE s.STAFF_ID NOT IN (
+          SELECT DISTINCT h.STAFF_ID
+          FROM HIRE_RAW h
+          UNION
+          SELECT DISTINCT sa.STAFF_ID
+          FROM SALES_RAW sa
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "# After Cleaning"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT 
+          t.table_name,
+          t.original_count,
+          c.cleaned_count,
+          (t.original_count - c.cleaned_count) AS difference
+      FROM (
+          -- Original table row counts
+          SELECT 'ADDRESS' AS table_name, COUNT(*) AS original_count FROM ADDRESS_RAW
+          UNION ALL
+          SELECT 'CATEGORY', COUNT(*) FROM CATEGORY_RAW
+          UNION ALL
+          SELECT 'CUSTOMER', COUNT(*) FROM CUSTOMER_RAW
+          UNION ALL
+          SELECT 'CUSTOMER_TYPE', COUNT(*) FROM CUSTOMER_TYPE_RAW
+          UNION ALL
+          SELECT 'EQUIPMENT', COUNT(*) FROM EQUIPMENT_RAW
+          UNION ALL
+          SELECT 'HIRE', COUNT(*) FROM HIRE_RAW
+          UNION ALL
+          SELECT 'SALES', COUNT(*) FROM SALES_RAW
+          UNION ALL
+          SELECT 'STAFF', COUNT(*) FROM STAFF_RAW
+      ) t
+
+      JOIN (
+          -- Cleaned table row counts
+          SELECT 'ADDRESS' AS table_name, COUNT(*) AS cleaned_count FROM ADDRESS_CLEANED
+          UNION ALL
+          SELECT 'CATEGORY', COUNT(*) FROM CATEGORY_CLEANED
+          UNION ALL
+          SELECT 'CUSTOMER', COUNT(*) FROM CUSTOMER_CLEANED
+          UNION ALL
+          SELECT 'CUSTOMER_TYPE', COUNT(*) FROM CUSTOMER_TYPE_CLEANED
+          UNION ALL
+          SELECT 'EQUIPMENT', COUNT(*) FROM EQUIPMENT_CLEANED
+          UNION ALL
+          SELECT 'HIRE', COUNT(*) FROM HIRE_CLEANED
+          UNION ALL
+          SELECT 'SALES', COUNT(*) FROM SALES_CLEANED
+          UNION ALL
+          SELECT 'STAFF', COUNT(*) FROM STAFF_CLEANED
+      ) c ON t.table_name = c.table_name
+
+      ORDER BY t.table_name;
+    languageId: oracle-sql
+  - kind: 1
+    value: Everything looks good. Let's commit
+    languageId: markdown
+  - kind: 2
+    value: COMMIT;
+    languageId: oracle-sql

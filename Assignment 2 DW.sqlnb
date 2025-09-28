@@ -1,0 +1,656 @@
+cells:
+  - kind: 1
+    value: "# Dimension Tables"
+    languageId: markdown
+  - kind: 1
+    value: "## DateDIM"
+    languageId: markdown
+  - kind: 2
+    value: |
+      DROP TABLE DATE_DIM CASCADE CONSTRAINTS PURGE;
+
+      CREATE TABLE DATE_DIM (
+        date_key NUMBER(8) PRIMARY KEY,
+        month_num NUMBER(2),
+        year_num NUMBER(4),
+        season VARCHAR2(10) -- Summer/Autumn/Winter/Spring
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO DATE_DIM (date_key, month_num, year_num, season)
+      SELECT
+        TO_NUMBER(TO_CHAR(dt, 'YYYYMMDD')) AS date_key,
+        TO_NUMBER(TO_CHAR(dt, 'MM'))       AS month_num,
+        TO_NUMBER(TO_CHAR(dt, 'YYYY'))     AS year_num,
+        CASE
+          WHEN TO_CHAR(dt, 'MM') IN ('12','01','02') THEN 'Summer'
+          WHEN TO_CHAR(dt, 'MM') IN ('03','04','05') THEN 'Autumn'
+          WHEN TO_CHAR(dt, 'MM') IN ('06','07','08') THEN 'Winter'
+          ELSE 'Spring'
+        END AS season
+      FROM (
+        SELECT DISTINCT TRUNC(START_DATE) AS dt FROM HIRE_CLEANED
+        UNION
+        SELECT DISTINCT TRUNC(SALES_DATE)        FROM SALES_CLEANED
+      );
+    languageId: oracle-sql
+  - kind: 1
+    value: "## CustomerDIM"
+    languageId: markdown
+  - kind: 2
+    value: >
+      DROP TABLE CUSTOMER_DIM CASCADE CONSTRAINTS PURGE;
+
+
+      CREATE TABLE CUSTOMER_DIM (
+        customer_id NUMBER PRIMARY KEY,
+        name VARCHAR2(100),
+        gender VARCHAR2(10),
+        customer_type VARCHAR2(30) -- descriptive type like 'Business', 'Individual'
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO CUSTOMER_DIM (customer_id, name, gender, customer_type)
+      SELECT 
+        c.CUSTOMER_ID,
+        TRIM(c.NAME),
+        CASE 
+          WHEN UPPER(TRIM(c.GENDER)) IN ('M', 'MALE') THEN 'M'
+          WHEN UPPER(TRIM(c.GENDER)) IN ('F', 'FEMALE') THEN 'F'
+          ELSE TRIM(c.GENDER)
+        END,
+        TRIM(ct.DESCRIPTION)
+      FROM CUSTOMER_CLEANED c
+      LEFT JOIN CUSTOMER_TYPE_CLEANED ct
+        ON c.CUSTOMER_TYPE_ID = ct.CUSTOMER_TYPE_ID
+      WHERE c.CUSTOMER_ID NOT IN (SELECT customer_id FROM CUSTOMER_DIM);
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Equipment DIM"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE EQUIPMENT_DIM CASCADE CONSTRAINTS PURGE;
+
+      CREATE TABLE EQUIPMENT_DIM (
+        equipment_id NUMBER PRIMARY KEY,
+        equipment_name VARCHAR2(200),
+        manufacturer VARCHAR2(50),
+        manufacture_year NUMBER(4),
+        category_description VARCHAR2(100)
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO EQUIPMENT_DIM (
+        equipment_id, equipment_name, manufacturer, manufacture_year,
+        category_description
+      )
+      SELECT
+        e.EQUIPMENT_ID,
+        TRIM(e.EQUIPMENT_NAME),
+        TRIM(e.MANUFACTURER),
+        e.MANUFACTURE_YEAR,
+        TRIM(c.CATEGORY_DESCRIPTION)
+      FROM EQUIPMENT_CLEANED e
+      LEFT JOIN CATEGORY_CLEANED c
+        ON e.CATEGORY_ID = c.CATEGORY_ID;
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Staff DIM"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE STAFF_DIM CASCADE CONSTRAINTS PURGE;
+
+      CREATE TABLE STAFF_DIM (
+        staff_id NUMBER PRIMARY KEY, -- same as STAFF_CLEANED.STAFF_ID
+        staff_name VARCHAR2(100),
+        gender VARCHAR2(10),
+        company_branch VARCHAR2(100)
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO STAFF_DIM (staff_id, staff_name, gender, company_branch)
+      SELECT
+        s.STAFF_ID,
+        TRIM(s.FIRST_NAME || ' ' || s.LAST_NAME),
+      CASE 
+          WHEN UPPER(TRIM(s.GENDER)) IN ('M', 'MALE') THEN 'M'
+          WHEN UPPER(TRIM(s.GENDER)) IN ('F', 'FEMALE') THEN 'F'
+          ELSE TRIM(s.GENDER)
+      END,
+        TRIM(s.COMPANY_BRANCH)
+      FROM STAFF_CLEANED s;
+    languageId: oracle-sql
+  - kind: 1
+    value: "## Sales Price Scale DIM"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE SALES_PRICE_SCALE_DIM CASCADE CONSTRAINTS PURGE;
+
+      CREATE TABLE SALES_PRICE_SCALE_DIM (
+        price_scale VARCHAR2(10) PRIMARY KEY -- 'low' | 'medium' | 'high'
+      );
+
+      INSERT INTO SALES_PRICE_SCALE_DIM (price_scale) VALUES ('low');
+      INSERT INTO SALES_PRICE_SCALE_DIM (price_scale) VALUES ('medium');
+      INSERT INTO SALES_PRICE_SCALE_DIM (price_scale) VALUES ('high');
+    languageId: oracle-sql
+  - kind: 1
+    value: "# Fact Tables"
+    languageId: markdown
+  - kind: 1
+    value: "## Sales Fact"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE SALES_FACT CASCADE CONSTRAINTS PURGE;
+
+      CREATE TABLE SALES_FACT (
+        sale_date_key NUMBER(8) NOT NULL REFERENCES DATE_DIM(date_key),
+        customer_id NUMBER NOT NULL REFERENCES CUSTOMER_DIM(customer_id),
+        equipment_id NUMBER NOT NULL REFERENCES EQUIPMENT_DIM(equipment_id),
+        staff_id NUMBER NOT NULL REFERENCES STAFF_DIM(staff_id),
+        price_scale VARCHAR2(10) REFERENCES SALES_PRICE_SCALE_DIM(price_scale),
+        quantity_sold NUMBER NOT NULL,
+        unit_sale_price NUMBER NOT NULL,
+        total_sale_amount NUMBER NOT NULL
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO SALES_FACT (
+        sale_date_key, customer_id, equipment_id, staff_id, price_scale,
+        quantity_sold, unit_sale_price, total_sale_amount
+      )
+      SELECT
+        TO_NUMBER(TO_CHAR(s.SALES_DATE, 'YYYYMMDD')) AS sale_date_key,
+        s.CUSTOMER_ID,
+        s.EQUIPMENT_ID,
+        s.STAFF_ID,
+        CASE
+          WHEN s.TOTAL_SALES_PRICE < 5000 THEN 'low'
+          WHEN s.TOTAL_SALES_PRICE <= 10000 THEN 'medium'
+          ELSE 'high'
+        END AS price_scale,
+        s.QUANTITY,
+        s.UNIT_SALES_PRICE,
+        s.TOTAL_SALES_PRICE
+      FROM SALES_CLEANED s;
+    languageId: oracle-sql
+  - kind: 1
+    value: ""
+    languageId: markdown
+  - kind: 1
+    value: "## Hires Fact"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      DROP TABLE HIRE_FACT PURGE;
+
+      CREATE TABLE HIRE_FACT (
+        start_date_key NUMBER(8) NOT NULL REFERENCES DATE_DIM(date_key),
+        customer_id NUMBER NOT NULL REFERENCES CUSTOMER_DIM(customer_id),
+        equipment_id NUMBER NOT NULL REFERENCES EQUIPMENT_DIM(equipment_id),
+        staff_id NUMBER NOT NULL REFERENCES STAFF_DIM(staff_id),
+        quantity_hired NUMBER NOT NULL,
+        unit_hire_price NUMBER NOT NULL,
+        total_hire_amount NUMBER NOT NULL,
+        duration_days NUMBER NOT NULL -- (END_DATE - START_DATE)
+      );
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      INSERT INTO HIRE_FACT (
+        start_date_key,
+        customer_id,
+        equipment_id,
+        staff_id,
+        quantity_hired,
+        unit_hire_price,
+        total_hire_amount,
+        duration_days
+      )
+      SELECT
+        TO_NUMBER(TO_CHAR(h.START_DATE, 'YYYYMMDD')) AS start_date_key,
+        h.CUSTOMER_ID,
+        h.EQUIPMENT_ID,
+        h.STAFF_ID,
+        h.QUANTITY,
+        h.UNIT_HIRE_PRICE,
+        h.TOTAL_HIRE_PRICE,
+        (TRUNC(h.END_DATE) - TRUNC(h.START_DATE)) AS duration_days
+      FROM HIRE_CLEANED h;
+    languageId: oracle-sql
+  - kind: 1
+    value: "# Star Schema Validation"
+    languageId: markdown
+  - kind: 2
+    value: |
+      SELECT 'DATE_DIM' AS TABLE_NAME, COUNT(*) AS ROW_COUNT FROM DATE_DIM
+      UNION ALL
+      SELECT 'CUSTOMER_DIM', COUNT(*) FROM CUSTOMER_DIM
+      UNION ALL
+      SELECT 'EQUIPMENT_DIM', COUNT(*) FROM EQUIPMENT_DIM
+      UNION ALL
+      SELECT 'STAFF_DIM', COUNT(*) FROM STAFF_DIM
+      UNION ALL
+      SELECT 'SALES_FACT', COUNT(*) FROM SALES_FACT
+      UNION ALL
+      SELECT 'HIRE_FACT', COUNT(*) FROM HIRE_FACT;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      DESC DATE_DIM;
+      DESC CUSTOMER_DIM;
+      DESC EQUIPMENT_DIM;
+      DESC STAFF_DIM;
+      DESC SALES_PRICE_SCALE_DIM;
+      DESC SALES_FACT;
+      DESC HIRE_FACT;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Check that all fact dates exist in DATE_DIM
+
+      SELECT COUNT(*) FROM SALES_FACT s LEFT JOIN DATE_DIM d ON d.date_key =
+      s.SALE_DATE_KEY WHERE d.date_key IS NULL;
+
+      SELECT COUNT(*) FROM HIRE_FACT h LEFT JOIN DATE_DIM d ON d.date_key =
+      h.START_DATE_KEY WHERE d.date_key IS NULL;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Sales price scale check
+
+      SELECT PRICE_SCALE, COUNT(*) FROM SALES_FACT GROUP BY PRICE_SCALE ORDER BY
+      1;
+    languageId: oracle-sql
+  - kind: 1
+    value: In this dataset, most transactions are over $5,000, so very few 'medium'
+      sales and no ‘low’ sales appear. This reflects MonEquip’s focus on
+      high-value equipment.
+    languageId: markdown
+  - kind: 2
+    value: |-
+      -- Revenue sums
+      SELECT SUM(total_sale_amount) FROM SALES_FACT;
+      SELECT SUM(TOTAL_SALES_PRICE) FROM SALES_CLEANED;
+      SELECT SUM(total_hire_amount) FROM HIRE_FACT;
+      SELECT SUM(TOTAL_HIRE_PRICE) FROM HIRE_CLEANED;
+    languageId: oracle-sql
+  - kind: 1
+    value: "# Sample Queries from Task Specification"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Total sales revenue in January 2020
+
+      SELECT SUM(total_sale_amount) as total_sales_jan_2018 FROM SALES_FACT
+      WHERE sale_date_key BETWEEN 20200101 AND 20200131;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Number of equipment sold in Winter 2018
+      SELECT SUM(s.quantity_sold) as equipment_sold_winter_2018
+      FROM SALES_FACT s
+      JOIN DATE_DIM d ON d.date_key = s.sale_date_key
+      WHERE d.year_num = 2018 AND d.season = 'Winter';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Number of equipment hired by business customers
+      SELECT SUM(h.quantity_hired) as equipment_hired_business
+      FROM HIRE_FACT h
+      JOIN CUSTOMER_DIM c ON c.customer_id = h.customer_id
+      WHERE c.customer_type = 'Business';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Total hire revenue in the Clayton branch
+      SELECT SUM(h.total_hire_amount) as clayton_hire_revenue
+      FROM HIRE_FACT h
+      JOIN STAFF_DIM s ON s.staff_id = h.staff_id
+      WHERE s.company_branch = 'Clayton';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Number of trailers hired by individual customers in Summer
+      SELECT SUM(h.quantity_hired) AS trailers_hired_individual_summer
+      FROM HIRE_FACT h
+      JOIN CUSTOMER_DIM  c ON c.customer_id  = h.customer_id
+      JOIN EQUIPMENT_DIM e ON e.equipment_id = h.equipment_id
+      JOIN DATE_DIM     d ON d.date_key      = h.start_date_key
+      WHERE c.customer_type = 'Individual'
+        AND UPPER(e.category_description) LIKE '%TRAILER%'
+        AND d.season = 'Summer';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Avg sale revenue for Lighting equipment in 2019
+      SELECT AVG(s.total_sale_amount) AS avg_sale_revenue_lighting_2019
+      FROM SALES_FACT s
+      JOIN EQUIPMENT_DIM e ON e.equipment_id = s.equipment_id
+      JOIN DATE_DIM d ON d.date_key = s.sale_date_key
+      WHERE UPPER(e.category_description) LIKE '%LIGHTING%'
+        AND d.year_num = 2019;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Avg hire revenue for Vehicles by individual customers
+      SELECT AVG(h.total_hire_amount) AS avg_hire_revenue_vehicles_individual
+      FROM HIRE_FACT h
+      JOIN EQUIPMENT_DIM e ON e.equipment_id = h.equipment_id
+      JOIN CUSTOMER_DIM c ON c.customer_id = h.customer_id
+      WHERE UPPER(e.category_description) LIKE '%VEHICLE%'
+        AND c.customer_type = 'Individual';
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Sales revenue from a high sale in Summer
+      SELECT SUM(s.total_sale_amount) AS high_sale_revenue_summer
+      FROM SALES_FACT s
+      JOIN SALES_PRICE_SCALE_DIM p ON p.price_scale = s.price_scale
+      JOIN DATE_DIM d ON d.date_key = s.sale_date_key
+      WHERE p.price_scale = 'high'
+        AND d.season = 'Summer';
+    languageId: oracle-sql
+  - kind: 1
+    value: "# Business Analysis"
+    languageId: markdown
+  - kind: 1
+    value: "## Which customer type hire/buys the most?"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT
+        c.customer_type,
+        SUM(h.quantity_hired) AS total_units_hired,
+        SUM(s.quantity_sold)  AS total_units_sold,
+        SUM(h.total_hire_amount) AS total_hire_revenue,
+        SUM(s.total_sale_amount) AS total_sales_revenue
+      FROM CUSTOMER_DIM c
+      LEFT JOIN HIRE_FACT h ON c.customer_id = h.customer_id
+      LEFT JOIN SALES_FACT s ON c.customer_id = s.customer_id
+      GROUP BY c.customer_type
+      ORDER BY c.customer_type;
+    languageId: oracle-sql
+  - kind: 1
+    value: We can see that Business customer buys and hire more than the
+      individuals. This makes sense because BLABLA
+    languageId: markdown
+  - kind: 1
+    value: "## Who is our top 10 top-spending customers"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      -- Who is our top 10 top-spending customer by sales revenue
+
+      SELECT c.customer_id, c.name, c.customer_type, SUM(s.total_sale_amount) AS
+      total_spent
+
+      FROM CUSTOMER_DIM c
+
+      JOIN SALES_FACT s ON s.customer_id = c.customer_id
+
+      GROUP BY c.customer_id, c.name, c.customer_type
+
+      ORDER BY total_spent DESC
+
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Who is our top 10 top-spending customer by hire revenue
+
+      SELECT c.customer_id, c.name, c.customer_type, SUM(h.total_hire_amount) AS
+      total_hire_spent
+
+      FROM CUSTOMER_DIM c
+
+      JOIN HIRE_FACT h ON h.customer_id = c.customer_id
+
+      GROUP BY c.customer_id, c.name, c.customer_type
+
+      ORDER BY total_hire_spent DESC
+
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      -- Who is our top 10 top-spending customer by hire revenue and sales
+      revenue combined
+
+      SELECT c.customer_id, c.name, c.customer_type,
+             SUM(NVL(h.total_hire_amount, 0) + NVL(s.total_sale_amount, 0)) AS total_spent_combined
+      FROM CUSTOMER_DIM c
+
+      LEFT JOIN HIRE_FACT h ON h.customer_id = c.customer_id
+
+      LEFT JOIN SALES_FACT s ON s.customer_id = c.customer_id
+
+      GROUP BY c.customer_id, c.name, c.customer_type
+
+      ORDER BY total_spent_combined DESC
+
+      FETCH FIRST 10 ROWS ONLY;
+    languageId: oracle-sql
+  - kind: 1
+    value: From these data, we will know who is our most values customer. Hence, we
+      can focus our effort in doing a royalty program for these customers.
+    languageId: markdown
+  - kind: 1
+    value: "## Is there any up-sell opportunities?"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT 
+          c.customer_id,
+          c.name,
+          c.customer_type,
+          COUNT(DISTINCT h.start_date_key) AS hire_transactions,
+          COUNT(DISTINCT s.sale_date_key) AS sales_transactions
+      FROM CUSTOMER_DIM c
+      JOIN HIRE_FACT h ON c.customer_id = h.customer_id
+      JOIN SALES_FACT s ON c.customer_id = s.customer_id
+      GROUP BY c.customer_id, c.name, c.customer_type
+      ORDER BY sales_transactions DESC;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      WITH hires AS (
+        SELECT DISTINCT 
+               c.customer_id,
+               c.customer_type,
+               d.date_key AS hire_date
+        FROM HIRE_FACT h 
+        JOIN DATE_DIM d ON d.date_key = h.start_date_key
+        JOIN CUSTOMER_DIM c ON c.customer_id = h.customer_id
+      ),
+      sales AS (
+        SELECT DISTINCT 
+               c.customer_id,
+               d.date_key AS sale_date
+        FROM SALES_FACT s
+        JOIN DATE_DIM d ON d.date_key = s.sale_date_key
+        JOIN CUSTOMER_DIM c ON c.customer_id = s.customer_id
+      )
+      SELECT 
+        h.customer_type,
+        COUNT(DISTINCT h.customer_id) AS customers_who_hired,
+        COUNT(DISTINCT CASE WHEN EXISTS (
+            SELECT 1 FROM sales s 
+            WHERE s.customer_id = h.customer_id AND s.sale_date > h.hire_date
+        ) THEN h.customer_id END) AS customers_converted,
+        ROUND(
+          COUNT(DISTINCT CASE WHEN EXISTS (
+            SELECT 1 FROM sales s 
+            WHERE s.customer_id = h.customer_id AND s.sale_date > h.hire_date
+          ) THEN h.customer_id END) * 100.0
+          / NULLIF(COUNT(DISTINCT h.customer_id),0), 2
+        ) AS conversion_rate_pct
+      FROM hires h
+      GROUP BY h.customer_type
+      ORDER BY conversion_rate_pct DESC;
+    languageId: oracle-sql
+  - kind: 1
+    value: |-
+      ## What is the revenue per eqipment Category by Season
+      This will help Monequip identify the seasonal best-sellers.
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT 
+          e.category_description,
+          d.season,
+          SUM(h.total_hire_amount) AS hire_revenue,
+          SUM(s.total_sale_amount) AS sales_revenue,
+          SUM(NVL(h.total_hire_amount, 0) + NVL(s.total_sale_amount, 0)) AS total_revenue
+      FROM DATE_DIM d
+
+      LEFT JOIN HIRE_FACT h 
+          ON h.start_date_key = d.date_key
+      LEFT JOIN SALES_FACT s 
+          ON s.sale_date_key = d.date_key
+      LEFT JOIN EQUIPMENT_DIM e
+          ON e.equipment_id = COALESCE(h.equipment_id, s.equipment_id)
+      GROUP BY e.category_description, d.season
+
+      ORDER BY hire_revenue DESC, e.category_description, d.season;
+    languageId: oracle-sql
+  - kind: 2
+    value: |-
+      -- Equipments in category Earthmoving
+      SELECT *
+      FROM EQUIPMENT_DIM e
+      WHERE e.category_description = 'Landscaping';
+    languageId: oracle-sql
+  - kind: 1
+    value: >-
+      We can see that the top revenue category by sales is Earthmoving
+      (excavator, dumper, trencher, etc.) during Winter.
+
+      On the other hand, the Landscaping category (lawn mower, lawn vacuum,
+      chipper, etc.) dominates during Summer. This means Monequip should:
+
+      - Stock more earthmoving equipment leading into Winter and prepare
+      marketing campaigns targeting construction companies.
+
+      - Shift focus toward landscaping products in Spring to capture the surge
+      in Summer demand.
+
+      - Use this seasonal pattern to plan inventory levels, staffing, and
+      promotions, ensuring MonEquip meets customer needs while minimising
+      stockings.
+    languageId: markdown
+  - kind: 1
+    value: "## What is the revenue of each price scale?"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT 
+          s.price_scale,
+          SUM(s.total_sale_amount) AS total_sales_revenue,
+          SUM(s.quantity_sold) AS total_units_sold,
+          COUNT(*) AS total_transactions
+      FROM SALES_FACT s
+      GROUP BY s.price_scale
+      ORDER BY s.price_scale;
+    languageId: oracle-sql
+  - kind: 1
+    value: We can see that the High price scale completely dwarfed all the scale.
+      This is consistent with the company's description of selling and leasing
+      high-valued equipments.
+    languageId: markdown
+  - kind: 1
+    value: "## What is the best performing branch by revenue and transactions amount?"
+    languageId: markdown
+  - kind: 2
+    value: >-
+      SELECT 
+          st.company_branch,
+          COUNT(DISTINCT h.start_date_key || '-' || h.customer_id || '-' || h.equipment_id) AS num_hire_transactions,
+          COUNT(DISTINCT s.sale_date_key || '-' || s.customer_id || '-' || s.equipment_id) AS num_sale_transactions,
+          SUM(NVL(h.total_hire_amount, 0)) AS hire_revenue,
+          SUM(NVL(s.total_sale_amount, 0)) AS sales_revenue,
+          SUM(NVL(h.total_hire_amount, 0) + NVL(s.total_sale_amount, 0)) AS total_revenue,
+
+          SUM(NVL(h.total_hire_amount, 0)) / COUNT(DISTINCT h.start_date_key || '-' || h.customer_id || '-' || h.equipment_id) AS avg_hire_revenue_per_txn,
+          SUM(NVL(s.total_sale_amount, 0)) / COUNT(DISTINCT s.sale_date_key || '-' || s.customer_id || '-' || s.equipment_id) AS avg_sale_revenue_per_txn
+
+      FROM STAFF_DIM st
+
+      LEFT JOIN HIRE_FACT h ON st.staff_id = h.staff_id
+
+      LEFT JOIN SALES_FACT s ON st.staff_id = s.staff_id
+
+      GROUP BY st.company_branch
+
+      ORDER BY total_revenue DESC;
+    languageId: oracle-sql
+  - kind: 1
+    value: We can see that Clayton is the best performing branch by far, beating the
+      second best performing branch of Chadstone by almost double. Despite that,
+      it is not the most efficient branch as Chadstone has almost 4 times the
+      averagge sale revenue per transaction. This indicates that there's more a
+      lot more customer buying high-value equipments in Chadstone.
+    languageId: markdown
+  - kind: 1
+    value: "## How's the sales growth from month to month?"
+    languageId: markdown
+  - kind: 2
+    value: |-
+      SELECT d.year_num, d.month_num,
+             SUM(h.total_hire_amount) AS hire_revenue,
+             SUM(s.total_sale_amount) AS sales_revenue
+      FROM DATE_DIM d
+      LEFT JOIN HIRE_FACT h ON h.start_date_key = d.date_key
+      LEFT JOIN SALES_FACT s ON s.sale_date_key = d.date_key
+      GROUP BY d.year_num, d.month_num
+      ORDER BY d.year_num, d.month_num;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      SELECT 
+          e.category_description,
+          COUNT(*) AS total_hire_transactions,
+          SUM(h.duration_days * h.quantity_hired) AS total_hire_days,
+          ROUND(AVG(h.duration_days), 2) AS avg_duration_days,
+          ROUND(SUM(h.duration_days * h.quantity_hired) / COUNT(DISTINCT h.start_date_key), 2) AS utilization_rate
+      FROM HIRE_FACT h
+
+      JOIN EQUIPMENT_DIM e ON e.equipment_id = h.equipment_id
+
+      GROUP BY e.category_description
+
+      ORDER BY utilization_rate DESC;
+    languageId: oracle-sql
+  - kind: 2
+    value: >-
+      SELECT
+          d.year_num,
+          d.month_num,
+          e.category_description,
+          SUM(NVL(h.total_hire_amount, 0)) AS hire_revenue,
+          SUM(NVL(s.total_sale_amount, 0)) AS sales_revenue,
+          SUM(NVL(h.total_hire_amount, 0) + NVL(s.total_sale_amount, 0)) AS total_revenue
+      FROM DATE_DIM d
+
+      LEFT JOIN HIRE_FACT h ON h.start_date_key = d.date_key
+
+      LEFT JOIN SALES_FACT s ON s.sale_date_key = d.date_key
+
+      LEFT JOIN EQUIPMENT_DIM e ON e.equipment_id = COALESCE(h.equipment_id,
+      s.equipment_id)
+
+      WHERE (d.year_num = 2018 AND d.month_num IN (7, 9))
+         OR (d.year_num = 2020 AND d.month_num IN (4, 6))
+      GROUP BY d.year_num, d.month_num, e.category_description
+
+      ORDER BY d.year_num, d.month_num, total_revenue DESC;
+    languageId: oracle-sql

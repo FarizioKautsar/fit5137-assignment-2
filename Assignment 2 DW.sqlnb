@@ -422,22 +422,30 @@ cells:
       FETCH FIRST 10 ROWS ONLY;
     languageId: oracle-sql
   - kind: 2
-    value: >-
-      -- Who is our top 10 top-spending customer by hire revenue and sales
-      revenue combined
-
-      SELECT c.customer_id, c.name, c.customer_type,
-             SUM(NVL(h.total_hire_amount, 0) + NVL(s.total_sale_amount, 0)) AS total_spent_combined
-      FROM CUSTOMER_DIM c
-
-      LEFT JOIN HIRE_FACT h ON h.customer_id = c.customer_id
-
-      LEFT JOIN SALES_FACT s ON s.customer_id = c.customer_id
-
-      GROUP BY c.customer_id, c.name, c.customer_type
-
+    value: |-
+      WITH H AS (
+        SELECT customer_id, SUM(total_hire_amount) AS hire_revenue
+        FROM HIRE_FACT
+        GROUP BY customer_id
+      ),
+      S AS (
+        SELECT customer_id, SUM(total_sale_amount) AS sales_revenue
+        FROM SALES_FACT
+        GROUP BY customer_id
+      )
+      SELECT
+        COALESCE(h.customer_id, s.customer_id) AS customer_id,
+        c.name,
+        c.customer_type,
+        NVL(h.hire_revenue, 0)  AS total_hire_spent,
+        NVL(s.sales_revenue, 0) AS total_sales_spent,
+        NVL(h.hire_revenue, 0) + NVL(s.sales_revenue, 0) AS total_spent_combined
+      FROM H
+      FULL OUTER JOIN S
+        ON s.customer_id = h.customer_id
+      JOIN CUSTOMER_DIM c
+        ON c.customer_id = COALESCE(h.customer_id, s.customer_id)
       ORDER BY total_spent_combined DESC
-
       FETCH FIRST 10 ROWS ONLY;
     languageId: oracle-sql
   - kind: 1
